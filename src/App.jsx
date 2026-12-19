@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Admin from './components/Admin.jsx'
+import AudioPlayer from './components/AudioPlayer.jsx'
 import Cover from './components/Cover.jsx'
 import { Icon } from './components/Icons.jsx'
 import PdfReader from './components/PdfReader.jsx'
@@ -124,6 +125,12 @@ export default function App() {
   }
 
   function toggleListen() {
+    if (current.audio) {
+      window.speechSynthesis?.cancel()
+      setListening(false)
+      setSheet('audio')
+      return
+    }
     if (listening) {
       window.speechSynthesis?.cancel()
       setListening(false)
@@ -481,6 +488,7 @@ export default function App() {
                 {sheet === 'comments' && c.commentsTitle}
                 {sheet === 'more' && c.moreTitle}
                 {sheet === 'read' && c.readTitle}
+                {sheet === 'audio' && c.audioTitle}
               </strong>
               <button type="button" onClick={() => setSheet(null)} aria-label={c.close}>
                 <Icon.Close size={18} />
@@ -519,6 +527,11 @@ export default function App() {
                   {c.source}: {current.source}
                 </p>
                 {notice && <p className="notice">{notice}</p>}
+              </div>
+            )}
+            {sheet === 'audio' && (
+              <div className="sheet-body">
+                <AudioPlayer book={current} labels={c} />
               </div>
             )}
             {sheet === 'read' && (

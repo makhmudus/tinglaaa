@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadBookPdf } from '../lib/auth.js'
+import { loadBookFile } from '../lib/auth.js'
 import { getLocalPdf, openPdf, putLocalPdf, renderPageToCanvas } from '../lib/pdf.js'
 import { Icon } from './Icons.jsx'
 
@@ -17,7 +17,7 @@ export default function PdfReader({ book, page, onPage, labels }) {
       try {
         let data = await getLocalPdf(book.id)
         if (!data) {
-          data = await loadBookPdf(book.id)
+          data = await loadBookFile(book.id, 'pdf')
           if (data) putLocalPdf(book.id, data).catch(() => {})
         }
         if (!data) throw new Error('no-pdf')

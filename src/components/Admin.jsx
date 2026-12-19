@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { books as builtInBooks } from '../data/books.js'
 import { LANGS } from '../i18n.js'
-import { deleteAdminBook, saveAdminBook, saveBookPdf } from '../lib/auth.js'
-import { analyzePdf, deleteLocalPdf, MAX_PDF_BYTES, putLocalPdf } from '../lib/pdf.js'
+import { deleteAdminBook, saveAdminBook, saveBookFile } from '../lib/auth.js'
+import { analyzePdf, deleteLocalPdf, MAX_AUDIO_BYTES, MAX_PDF_BYTES, putLocalPdf } from '../lib/pdf.js'
 import Cover from './Cover.jsx'
 import { Icon } from './Icons.jsx'
 
@@ -45,10 +45,17 @@ const labels = {
     pdfBig: 'PDF juda katta (eng ko‘pi 10 MB).',
     pdfScanned: 'Bu PDF skaner qilingan rasm, matni yo‘q. PDF ko‘rinishi ishlaydi, lekin tinglash uchun matn bo‘lmaydi.',
     pdfPages: 'bet',
-    savedCloud: 'Kitob saqlandi, PDF hamma uchun yuklandi.',
-    savedLocal: 'Kitob saqlandi, lekin PDF faqat shu qurilmada. Firebase qoidalarini yangilang (README).',
+    savedCloud: 'Kitob saqlandi, fayllar hamma uchun yuklandi.',
+    savedLocal: 'Kitob saqlandi, lekin PDF/audio faqat shu qurilmada. Firebase qoidalarini yangilang (README).',
     saving: 'Saqlanmoqda…',
     manual: 'Yoki qo‘lda yozing',
+    audioPick: 'MP3 audio qo‘shish (ixtiyoriy)',
+    audioHint: 'Eng ko‘pi 20 MB. Reelsda «Tinglash» bosilganda shu audio ochiladi',
+    audioBig: 'Audio juda katta (eng ko‘pi 20 MB).',
+    audioBad: 'Faqat MP3 yoki boshqa audio fayl tanlang.',
+    savedAudioLocal: 'Kitob saqlandi, lekin fayllar faqat shu qurilmada.',
+    cloudErr: 'Firebase xatosi',
+    needLogin: 'Avval Akkaunt bo‘limida Google bilan kiring.',
   },
   ru: {
     admin: 'Админ',
@@ -87,9 +94,16 @@ const labels = {
     pdfScanned: 'Это PDF-скан без текста. Просмотр PDF работает, но слушать будет нечего.',
     pdfPages: 'стр.',
     savedCloud: 'Книга сохранена, PDF загружен для всех.',
-    savedLocal: 'Книга сохранена, но PDF только на этом устройстве. Обновите правила Firebase (README).',
+    savedLocal: 'Книга сохранена, но PDF/аудио только на этом устройстве. Обновите правила Firebase (README).',
     saving: 'Сохраняю…',
     manual: 'Или впишите вручную',
+    audioPick: 'Добавить MP3 аудио (по желанию)',
+    audioHint: 'Максимум 20 МБ. В Reels кнопка «Слушать» откроет это аудио',
+    audioBig: 'Аудио слишком большое (максимум 20 МБ).',
+    audioBad: 'Выберите MP3 или другой аудиофайл.',
+    savedAudioLocal: 'Книга сохранена, но файлы только на этом устройстве.',
+    cloudErr: 'Ошибка Firebase',
+    needLogin: 'Сначала войдите через Google во вкладке «Аккаунт».',
   },
   en: {
     admin: 'Admin',
@@ -128,9 +142,16 @@ const labels = {
     pdfScanned: 'This PDF is a scan without text. The PDF view works, but there is nothing to listen to.',
     pdfPages: 'pages',
     savedCloud: 'Book saved and the PDF is uploaded for everyone.',
-    savedLocal: 'Book saved, but the PDF is only on this device. Update the Firebase rules (README).',
+    savedLocal: 'Book saved, but the PDF/audio is only on this device. Update the Firebase rules (README).',
     saving: 'Saving…',
     manual: 'Or type it by hand',
+    audioPick: 'Add MP3 audio (optional)',
+    audioHint: '20 MB max. The Listen button in Reels will open this audio',
+    audioBig: 'This audio is too large (20 MB max).',
+    audioBad: 'Choose an MP3 or another audio file.',
+    savedAudioLocal: 'Book saved, but the files are only on this device.',
+    cloudErr: 'Firebase error',
+    needLogin: 'Sign in with Google in the Account tab first.',
   },
 }
 
@@ -159,6 +180,7 @@ export default function Admin({ lang, library, state, update }) {
   const [notice, setNotice] = useState('')
   const [bookQuery, setBookQuery] = useState('')
   const [pdfInfo, setPdfInfo] = useState(null)
+  const [audioInfo, setAudioInfo] = useState(null)
   const [busy, setBusy] = useState('')
 
   const report = useMemo(() => {
@@ -226,6 +248,26 @@ export default function Admin({ lang, library, state, update }) {
     }
   }
 
+  async function pickAudio(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|ogg)$/i.test(file.name)) {
+      setNotice(a.audioBad)
+      return
+    }
+    if (file.size > MAX_AUDIO_BYTES) {
+      setNotice(a.audioBig)
+      return
+    }
+    setNotice('')
+    setAudioInfo({
+      data: await file.arrayBuffer(),
+      name: file.name,
+      type: file.type || 'audio/mpeg',
+    })
+  }
+
   async function submitBook() {
     if (LANGS.some((item) => !form.title[item].trim() || !form.author[item].trim())) {
       setNotice(a.needTitle)
@@ -257,31 +299,36 @@ export default function Admin({ lang, library, state, update }) {
       }[form.scene],
       pages: pages.length ? pages : [form.quote.en || form.title.en],
       custom: true,
+      ...(audioInfo ? { audio: { name: audioInfo.name, type: audioInfo.type, size: audioInfo.data.byteLength } } : {}),
       ...(pdfInfo ? { pdf: { pages: pdfInfo.pageCount, size: pdfInfo.data.byteLength }, coverImg: pdfInfo.cover } : {}),
     }
     const customBooks = [...(state.customBooks || []).filter((item) => item.id !== book.id), book]
     update({ customBooks })
     const pdfData = pdfInfo?.data
+    const audioData = audioInfo?.data
     setForm(blank)
     setPdfInfo(null)
+    setAudioInfo(null)
     setBusy(a.saving)
     if (pdfData) await putLocalPdf(book.id, pdfData).catch(() => {})
-    let bookSaved = false
-    let pdfSaved = false
+    if (audioData) await putLocalPdf(`audio:${book.id}`, audioData).catch(() => {})
+    let problem = ''
     try {
-      bookSaved = await saveAdminBook(book)
-    } catch {
-      /* local copy is already saved */
-    }
-    if (bookSaved && pdfData) {
-      try {
-        pdfSaved = (await saveBookPdf(book.id, pdfData)) > 0
-      } catch {
-        /* PDF stays on this device */
-      }
+      const ok = await saveAdminBook(book)
+      if (ok && pdfData) await saveBookFile(book.id, pdfData, 'pdf')
+      if (ok && audioData) await saveBookFile(book.id, audioData, 'audio')
+      if (!ok) problem = 'no-firebase'
+    } catch (error) {
+      problem = error?.code || error?.message || 'unknown'
     }
     setBusy('')
-    setNotice(pdfData ? (pdfSaved ? a.savedCloud : a.savedLocal) : a.saved)
+    if (!problem) {
+      setNotice(pdfData || audioData ? a.savedCloud : a.saved)
+    } else if (problem === 'permission-denied') {
+      setNotice(`${a.cloudErr}: permission-denied. ${a.needLogin} ${pdfData || audioData ? a.savedLocal : ''}`)
+    } else {
+      setNotice(`${a.cloudErr}: ${problem}. ${pdfData || audioData ? a.savedLocal : ''}`)
+    }
   }
 
   function hideBook(id) {
@@ -294,6 +341,7 @@ export default function Admin({ lang, library, state, update }) {
 
   function removeCustom(id) {
     deleteLocalPdf(id)
+    deleteLocalPdf(`audio:${id}`)
     deleteAdminBook(id).catch(() => {})
     update({ customBooks: (state.customBooks || []).filter((book) => book.id !== id) })
   }
@@ -400,6 +448,12 @@ export default function Admin({ lang, library, state, update }) {
                 </div>
               </div>
             )}
+            <label className="pdf-pick audio-pick">
+              <input type="file" accept="audio/*,.mp3" onChange={pickAudio} disabled={Boolean(busy)} />
+              <Icon.Headphones size={26} />
+              <strong>{audioInfo ? audioInfo.name : a.audioPick}</strong>
+              <small>{audioInfo ? `${(audioInfo.data.byteLength / 1048576).toFixed(1)} MB` : a.audioHint}</small>
+            </label>
             <p className="kicker">{a.manual}</p>
             <label>
               {a.scene}

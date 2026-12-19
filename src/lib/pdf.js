@@ -15,6 +15,7 @@ export function loadPdfjs() {
 }
 
 export const MAX_PDF_BYTES = 10 * 1024 * 1024
+export const MAX_AUDIO_BYTES = 20 * 1024 * 1024
 
 export async function openPdf(data) {
   const lib = await loadPdfjs()

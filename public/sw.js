@@ -1,4 +1,4 @@
-const CACHE = 'tinglaaa-v2'
+const CACHE = 'tinglaaa-v3'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './manifest.webmanifest', './favicon.svg'])))

@@ -45,7 +45,7 @@ service cloud.firestore {
     match /books/{bookId} {
       allow read: if true;
       allow write: if request.auth != null && request.auth.token.email == 'mahmudkilbot@gmail.com';
-      match /pdf/{chunk} {
+      match /{kind}/{chunk} {
         allow read: if true;
         allow write: if request.auth != null && request.auth.token.email == 'mahmudkilbot@gmail.com';
       }
@@ -57,6 +57,10 @@ service cloud.firestore {
 ## PDF books
 
 In Admin → Books, choose a PDF. The title, author, cover, reading text and a quote are filled in automatically. The reader then shows the real PDF pages (with a PDF / Text switch). PDFs up to 10 MB are stored in Firestore as small binary chunks (`books/{id}/pdf/*`), so no paid Storage plan is needed. If the rules above are not set, the PDF stays only on the device that uploaded it.
+
+## Audio (MP3)
+
+In Admin → Books you can also attach an MP3 (up to 20 MB). It is stored the same way as the PDF (`books/{id}/audio/*`). In Reels the Listen button then opens a real audio player; books without audio still use the built-in voice.
 
 ## Publish
 

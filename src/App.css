@@ -163,3 +163,7 @@
   .phone { min-height: 860px; border-radius: 28px; box-shadow: 0 20px 60px rgba(30, 50, 20, .18); }
   .app { padding: 24px 0; }
 }
+
+.audio-player { display: grid; gap: 8px; }
+.audio-player audio { width: 100%; }
+.pdf-pick.audio-pick { padding: 12px; border-color: #b9c9d6; background: #eef4f8; color: #1f3a4d; }

@@ -113,7 +113,7 @@ export async function loadCloudBooks() {
 // ---- PDF files live in Firestore as binary chunks: books/{id}/pdf/{n} (no paid Storage needed). ----
 const PDF_CHUNK = 900 * 1024
 
-export async function saveBookPdf(bookId, data) {
+export async function saveBookFile(bookId, data, kind = 'pdf') {
   const app = firebaseApp()
   if (!app) return 0
   const db = getFirestore(app)
@@ -121,7 +121,7 @@ export async function saveBookPdf(bookId, data) {
   const count = Math.ceil(bytes.length / PDF_CHUNK)
   for (let n = 0; n < count; n += 1) {
     const part = bytes.slice(n * PDF_CHUNK, (n + 1) * PDF_CHUNK)
-    await setDoc(doc(db, 'books', bookId, 'pdf', String(n).padStart(4, '0')), {
+    await setDoc(doc(db, 'books', bookId, kind, String(n).padStart(4, '0')), {
       n,
       data: Bytes.fromUint8Array(part),
     })
@@ -129,11 +129,11 @@ export async function saveBookPdf(bookId, data) {
   return count
 }
 
-export async function loadBookPdf(bookId) {
+export async function loadBookFile(bookId, kind = 'pdf') {
   const app = firebaseApp()
   if (!app) return null
   const db = getFirestore(app)
-  const snap = await getDocs(query(collection(db, 'books', bookId, 'pdf'), orderBy('n')))
+  const snap = await getDocs(query(collection(db, 'books', bookId, kind), orderBy('n')))
   if (snap.empty) return null
   const parts = snap.docs.map((item) => item.data().data.toUint8Array())
   const total = parts.reduce((sum, part) => sum + part.length, 0)
@@ -150,8 +150,10 @@ export async function deleteAdminBook(bookId) {
   const app = firebaseApp()
   if (!app) return false
   const db = getFirestore(app)
-  const chunks = await getDocs(collection(db, 'books', bookId, 'pdf')).catch(() => null)
-  if (chunks) await Promise.all(chunks.docs.map((item) => deleteDoc(item.ref)))
+  for (const kind of ['pdf', 'audio']) {
+    const chunks = await getDocs(collection(db, 'books', bookId, kind)).catch(() => null)
+    if (chunks) await Promise.all(chunks.docs.map((item) => deleteDoc(item.ref)))
+  }
   await deleteDoc(doc(db, 'books', bookId))
   return true
 }
