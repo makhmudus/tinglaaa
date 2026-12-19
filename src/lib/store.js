@@ -23,5 +23,18 @@ export function loadState() {
 }
 
 export function saveState(state) {
-  localStorage.setItem(KEY, JSON.stringify(state))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    // Storage is full: keep the app working, books still load from the cloud.
+    try {
+      const light = {
+        ...state,
+        customBooks: (state.customBooks || []).map((book) => ({ ...book, pages: (book.pages || []).slice(0, 12) })),
+      }
+      localStorage.setItem(KEY, JSON.stringify(light))
+    } catch {
+      /* ignore */
+    }
+  }
 }

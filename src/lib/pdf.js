@@ -100,7 +100,7 @@ export async function analyzePdf(file, onProgress = () => {}) {
     if (text.length > 160000) break
   }
   const clean = text.replace(/\s+/g, ' ').trim()
-  const chunks = chunkText(clean).slice(0, 160)
+  const chunks = chunkText(clean).slice(0, 80)
   const guessTitle = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim()
   return {
     data,
