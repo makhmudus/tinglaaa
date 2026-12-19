@@ -113,7 +113,7 @@ export async function loadCloudBooks() {
 // ---- PDF files live in Firestore as binary chunks: books/{id}/pdf/{n} (no paid Storage needed). ----
 const PDF_CHUNK = 900 * 1024
 
-export async function saveBookFile(bookId, data, kind = 'pdf') {
+export async function saveBookFile(bookId, data, kind = 'pdf', onProgress = () => {}) {
   const app = firebaseApp()
   if (!app) return 0
   const db = getFirestore(app)
@@ -125,6 +125,7 @@ export async function saveBookFile(bookId, data, kind = 'pdf') {
       n,
       data: Bytes.fromUint8Array(part),
     })
+    onProgress(n + 1, count)
   }
   return count
 }

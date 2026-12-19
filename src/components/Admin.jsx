@@ -42,7 +42,7 @@ const labels = {
     pdfHint: 'Nom, muallif, muqova, matn va iqtibos avtomatik olinadi',
     pdfReading: 'PDF o‘qilmoqda',
     pdfFail: 'PDF’ni o‘qib bo‘lmadi. Boshqa fayl tanlang.',
-    pdfBig: 'PDF juda katta (eng ko‘pi 10 MB).',
+    pdfBig: 'PDF juda katta (eng ko‘pi 30 MB).',
     pdfScanned: 'Bu PDF skaner qilingan rasm, matni yo‘q. PDF ko‘rinishi ishlaydi, lekin tinglash uchun matn bo‘lmaydi.',
     pdfPages: 'bet',
     savedCloud: 'Kitob saqlandi, fayllar hamma uchun yuklandi.',
@@ -50,8 +50,8 @@ const labels = {
     saving: 'Saqlanmoqda…',
     manual: 'Yoki qo‘lda yozing',
     audioPick: 'MP3 audio qo‘shish (ixtiyoriy)',
-    audioHint: 'Eng ko‘pi 20 MB. Reelsda «Tinglash» bosilganda shu audio ochiladi',
-    audioBig: 'Audio juda katta (eng ko‘pi 20 MB).',
+    audioHint: 'Eng ko‘pi 60 MB. Reelsda «Tinglash» bosilganda shu audio ochiladi',
+    audioBig: 'Audio juda katta (eng ko‘pi 60 MB).',
     audioBad: 'Faqat MP3 yoki boshqa audio fayl tanlang.',
     savedAudioLocal: 'Kitob saqlandi, lekin fayllar faqat shu qurilmada.',
     cloudErr: 'Firebase xatosi',
@@ -90,7 +90,7 @@ const labels = {
     pdfHint: 'Название, автор, обложка, текст и цитата заполнятся сами',
     pdfReading: 'Читаю PDF',
     pdfFail: 'Не удалось прочитать PDF. Выберите другой файл.',
-    pdfBig: 'PDF слишком большой (максимум 10 МБ).',
+    pdfBig: 'PDF слишком большой (максимум 30 МБ).',
     pdfScanned: 'Это PDF-скан без текста. Просмотр PDF работает, но слушать будет нечего.',
     pdfPages: 'стр.',
     savedCloud: 'Книга сохранена, PDF загружен для всех.',
@@ -98,8 +98,8 @@ const labels = {
     saving: 'Сохраняю…',
     manual: 'Или впишите вручную',
     audioPick: 'Добавить MP3 аудио (по желанию)',
-    audioHint: 'Максимум 20 МБ. В Reels кнопка «Слушать» откроет это аудио',
-    audioBig: 'Аудио слишком большое (максимум 20 МБ).',
+    audioHint: 'Максимум 60 МБ. В Reels кнопка «Слушать» откроет это аудио',
+    audioBig: 'Аудио слишком большое (максимум 60 МБ).',
     audioBad: 'Выберите MP3 или другой аудиофайл.',
     savedAudioLocal: 'Книга сохранена, но файлы только на этом устройстве.',
     cloudErr: 'Ошибка Firebase',
@@ -138,7 +138,7 @@ const labels = {
     pdfHint: 'Title, author, cover, text and quote are filled in automatically',
     pdfReading: 'Reading PDF',
     pdfFail: 'Could not read this PDF. Choose another file.',
-    pdfBig: 'This PDF is too large (10 MB max).',
+    pdfBig: 'This PDF is too large (30 MB max).',
     pdfScanned: 'This PDF is a scan without text. The PDF view works, but there is nothing to listen to.',
     pdfPages: 'pages',
     savedCloud: 'Book saved and the PDF is uploaded for everyone.',
@@ -146,8 +146,8 @@ const labels = {
     saving: 'Saving…',
     manual: 'Or type it by hand',
     audioPick: 'Add MP3 audio (optional)',
-    audioHint: '20 MB max. The Listen button in Reels will open this audio',
-    audioBig: 'This audio is too large (20 MB max).',
+    audioHint: '60 MB max. The Listen button in Reels will open this audio',
+    audioBig: 'This audio is too large (60 MB max).',
     audioBad: 'Choose an MP3 or another audio file.',
     savedAudioLocal: 'Book saved, but the files are only on this device.',
     cloudErr: 'Firebase error',
@@ -182,6 +182,7 @@ export default function Admin({ lang, library, state, update }) {
   const [pdfInfo, setPdfInfo] = useState(null)
   const [audioInfo, setAudioInfo] = useState(null)
   const [busy, setBusy] = useState('')
+  const [pickMsg, setPickMsg] = useState('')
 
   const report = useMemo(() => {
     const commentItems = Object.entries(state.comments || {}).flatMap(([bookId, items]) =>
@@ -218,15 +219,17 @@ export default function Admin({ lang, library, state, update }) {
   }
 
   async function pickPdf(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+    const input = event.target
+    const file = input.files?.[0]
     if (!file) return
+    setPickMsg('')
+    setNotice('')
     if (file.size > MAX_PDF_BYTES) {
-      setNotice(a.pdfBig)
+      setPickMsg(`${a.pdfBig} (${(file.size / 1048576).toFixed(1)} MB)`)
+      input.value = ''
       return
     }
     setBusy(`${a.pdfReading}…`)
-    setNotice('')
     try {
       const info = await analyzePdf(file, (done, all) => setBusy(`${a.pdfReading} ${done}/${all}`))
       setPdfInfo(info)
@@ -239,33 +242,43 @@ export default function Admin({ lang, library, state, update }) {
         pagesText: info.chunks.join('\n'),
         source: file.name,
       }))
-      if (info.scanned) setNotice(a.pdfScanned)
-    } catch {
+      setPickMsg(info.scanned ? a.pdfScanned : `✓ ${file.name}`)
+    } catch (error) {
       setPdfInfo(null)
-      setNotice(a.pdfFail)
+      setPickMsg(`${a.pdfFail} (${error?.message || error})`)
     } finally {
       setBusy('')
+      input.value = ''
     }
   }
 
   async function pickAudio(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
+    const input = event.target
+    const file = input.files?.[0]
     if (!file) return
-    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|ogg)$/i.test(file.name)) {
-      setNotice(a.audioBad)
+    setPickMsg('')
+    setNotice('')
+    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|ogg|aac)$/i.test(file.name)) {
+      setPickMsg(a.audioBad)
+      input.value = ''
       return
     }
     if (file.size > MAX_AUDIO_BYTES) {
-      setNotice(a.audioBig)
+      setPickMsg(`${a.audioBig} (${(file.size / 1048576).toFixed(1)} MB)`)
+      input.value = ''
       return
     }
-    setNotice('')
-    setAudioInfo({
-      data: await file.arrayBuffer(),
-      name: file.name,
-      type: file.type || 'audio/mpeg',
-    })
+    setBusy('…')
+    try {
+      const data = await file.arrayBuffer()
+      setAudioInfo({ data, name: file.name, type: file.type || 'audio/mpeg' })
+      setPickMsg(`✓ ${file.name}`)
+    } catch (error) {
+      setPickMsg(`${a.audioBad} (${error?.message || error})`)
+    } finally {
+      setBusy('')
+      input.value = ''
+    }
   }
 
   async function submitBook() {
@@ -315,8 +328,8 @@ export default function Admin({ lang, library, state, update }) {
     let problem = ''
     try {
       const ok = await saveAdminBook(book)
-      if (ok && pdfData) await saveBookFile(book.id, pdfData, 'pdf')
-      if (ok && audioData) await saveBookFile(book.id, audioData, 'audio')
+      if (ok && pdfData) await saveBookFile(book.id, pdfData, 'pdf', (n, all) => setBusy(`PDF ${n}/${all}`))
+      if (ok && audioData) await saveBookFile(book.id, audioData, 'audio', (n, all) => setBusy(`MP3 ${n}/${all}`))
       if (!ok) problem = 'no-firebase'
     } catch (error) {
       problem = error?.code || error?.message || 'unknown'
@@ -454,6 +467,7 @@ export default function Admin({ lang, library, state, update }) {
               <strong>{audioInfo ? audioInfo.name : a.audioPick}</strong>
               <small>{audioInfo ? `${(audioInfo.data.byteLength / 1048576).toFixed(1)} MB` : a.audioHint}</small>
             </label>
+            {pickMsg && <p className={`notice pick-msg ${pickMsg.startsWith('✓') ? 'ok' : 'bad'}`}>{pickMsg}</p>}
             <p className="kicker">{a.manual}</p>
             <label>
               {a.scene}
