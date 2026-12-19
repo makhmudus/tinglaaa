@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { books as builtInBooks } from '../data/books.js'
 import { LANGS } from '../i18n.js'
 import { deleteAdminBook, saveAdminBook, saveBookFile } from '../lib/auth.js'
-import { analyzePdf, deleteLocalPdf, MAX_AUDIO_BYTES, MAX_PDF_BYTES, putLocalPdf } from '../lib/pdf.js'
+import { analyzePdf, compressPdf, deleteLocalPdf, isPasswordError, MAX_AUDIO_BYTES, MAX_PDF_BYTES, putLocalPdf } from '../lib/pdf.js'
 import Cover from './Cover.jsx'
 import { Icon } from './Icons.jsx'
 
@@ -49,6 +49,13 @@ const labels = {
     savedLocal: 'Kitob saqlandi, lekin PDF/audio faqat shu qurilmada. Firebase qoidalarini yangilang (README).',
     saving: 'Saqlanmoqda…',
     manual: 'Yoki qo‘lda yozing',
+    compressLabel: 'Katta PDF’ni avtomatik siqish (25 MB dan katta bo‘lsa)',
+    compressing: 'PDF siqilmoqda',
+    compressed: 'Siqildi',
+    pwNeed: 'Bu PDF parolli. Parolni kiriting, sayt uni ochib, parolsiz nusxasini saqlaydi.',
+    pwWrong: 'Parol noto‘g‘ri. Qayta urinib ko‘ring.',
+    pwPlaceholder: 'PDF paroli',
+    pwOpen: 'Parolni olib tashlash va ochish',
     audioPick: 'MP3 audio qo‘shish (ixtiyoriy)',
     audioHint: 'Eng ko‘pi 100 MB. Reelsda «Tinglash» bosilganda shu audio ochiladi',
     audioBig: 'Audio juda katta (eng ko‘pi 100 MB).',
@@ -97,6 +104,13 @@ const labels = {
     savedLocal: 'Книга сохранена, но PDF/аудио только на этом устройстве. Обновите правила Firebase (README).',
     saving: 'Сохраняю…',
     manual: 'Или впишите вручную',
+    compressLabel: 'Автоматически сжимать большой PDF (если больше 25 МБ)',
+    compressing: 'Сжимаю PDF',
+    compressed: 'Сжато',
+    pwNeed: 'Этот PDF с паролем. Введите пароль: сайт откроет его и сохранит копию без пароля.',
+    pwWrong: 'Пароль неверный. Попробуйте ещё раз.',
+    pwPlaceholder: 'Пароль от PDF',
+    pwOpen: 'Снять пароль и открыть',
     audioPick: 'Добавить MP3 аудио (по желанию)',
     audioHint: 'Максимум 100 МБ. В Reels кнопка «Слушать» откроет это аудио',
     audioBig: 'Аудио слишком большое (максимум 100 МБ).',
@@ -145,6 +159,13 @@ const labels = {
     savedLocal: 'Book saved, but the PDF/audio is only on this device. Update the Firebase rules (README).',
     saving: 'Saving…',
     manual: 'Or type it by hand',
+    compressLabel: 'Automatically compress big PDFs (over 25 MB)',
+    compressing: 'Compressing PDF',
+    compressed: 'Compressed',
+    pwNeed: 'This PDF has a password. Enter it and the site will open it and keep a copy without the password.',
+    pwWrong: 'Wrong password. Try again.',
+    pwPlaceholder: 'PDF password',
+    pwOpen: 'Remove password and open',
     audioPick: 'Add MP3 audio (optional)',
     audioHint: '100 MB max. The Listen button in Reels will open this audio',
     audioBig: 'This audio is too large (100 MB max).',
@@ -183,6 +204,9 @@ export default function Admin({ lang, library, state, update }) {
   const [audioInfo, setAudioInfo] = useState(null)
   const [busy, setBusy] = useState('')
   const [pickMsg, setPickMsg] = useState('')
+  const [autoCompress, setAutoCompress] = useState(true)
+  const [pwFile, setPwFile] = useState(null)
+  const [pwText, setPwText] = useState('')
 
   const report = useMemo(() => {
     const commentItems = Object.entries(state.comments || {}).flatMap(([bookId, items]) =>
@@ -221,17 +245,27 @@ export default function Admin({ lang, library, state, update }) {
   async function pickPdf(event) {
     const input = event.target
     const file = input.files?.[0]
-    if (!file) return
+    input.value = ''
+    if (file) await handlePdf(file, undefined)
+  }
+
+  async function handlePdf(file, password) {
     setPickMsg('')
     setNotice('')
     if (file.size > MAX_PDF_BYTES) {
       setPickMsg(`${a.pdfBig} (${(file.size / 1048576).toFixed(1)} MB)`)
-      input.value = ''
       return
     }
     setBusy(`${a.pdfReading}…`)
     try {
-      const info = await analyzePdf(file, (done, all) => setBusy(`${a.pdfReading} ${done}/${all}`))
+      const info = await analyzePdf(file, (done, all) => setBusy(`${a.pdfReading} ${done}/${all}`), password)
+      const big = file.size > 25 * 1024 * 1024
+      if (password || (big && autoCompress)) {
+        const small = await compressPdf(info.data, password, (done, all) => setBusy(`${a.compressing} ${done}/${all}`))
+        if (password || small.byteLength < info.data.byteLength) info.data = small
+      }
+      setPwFile(null)
+      setPwText('')
       setPdfInfo(info)
       const author = info.author || '—'
       setForm((prev) => ({
@@ -242,13 +276,18 @@ export default function Admin({ lang, library, state, update }) {
         pagesText: info.chunks.join('\n'),
         source: file.name,
       }))
-      setPickMsg(info.scanned ? a.pdfScanned : `✓ ${file.name}`)
+      const sizes = `${(file.size / 1048576).toFixed(1)} → ${(info.data.byteLength / 1048576).toFixed(1)} MB`
+      setPickMsg(info.scanned ? a.pdfScanned : `✓ ${file.name} · ${a.compressed}: ${sizes}`)
     } catch (error) {
       setPdfInfo(null)
-      setPickMsg(`${a.pdfFail} (${error?.message || error})`)
+      if (isPasswordError(error)) {
+        setPwFile(file)
+        setPickMsg(password ? a.pwWrong : a.pwNeed)
+      } else {
+        setPickMsg(`${a.pdfFail} (${error?.message || error})`)
+      }
     } finally {
       setBusy('')
-      input.value = ''
     }
   }
 
@@ -467,6 +506,24 @@ export default function Admin({ lang, library, state, update }) {
               <strong>{audioInfo ? audioInfo.name : a.audioPick}</strong>
               <small>{audioInfo ? `${(audioInfo.data.byteLength / 1048576).toFixed(1)} MB` : a.audioHint}</small>
             </label>
+            <label className="check">
+              <input type="checkbox" checked={autoCompress} onChange={(event) => setAutoCompress(event.target.checked)} />
+              {a.compressLabel}
+            </label>
+            {pwFile && (
+              <div className="pw-box">
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder={a.pwPlaceholder}
+                  value={pwText}
+                  onChange={(event) => setPwText(event.target.value)}
+                />
+                <button type="button" className="login" disabled={Boolean(busy) || !pwText} onClick={() => handlePdf(pwFile, pwText)}>
+                  {a.pwOpen}
+                </button>
+              </div>
+            )}
             {pickMsg && <p className={`notice pick-msg ${pickMsg.startsWith('✓') ? 'ok' : 'bad'}`}>{pickMsg}</p>}
             <p className="kicker">{a.manual}</p>
             <label>

@@ -17,10 +17,44 @@ export function loadPdfjs() {
 export const MAX_PDF_BYTES = 100 * 1024 * 1024
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024
 
-export async function openPdf(data) {
+export async function openPdf(data, password) {
   const lib = await loadPdfjs()
   // pdf.js takes ownership of the buffer, so always hand it a copy.
-  return lib.getDocument({ data: new Uint8Array(data.slice(0)) }).promise
+  return lib.getDocument({ data: new Uint8Array(data.slice(0)), password }).promise
+}
+
+export function isPasswordError(error) {
+  return error?.name === 'PasswordException'
+}
+
+// Re-draws every page as a JPEG into a brand-new PDF: much smaller for scans,
+// and the new file has no password or restrictions.
+export async function compressPdf(data, password, onProgress = () => {}) {
+  const doc = await openPdf(data, password)
+  const { PDFDocument } = await import('pdf-lib')
+  const out = await PDFDocument.create()
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  for (let i = 1; i <= doc.numPages; i += 1) {
+    const page = await doc.getPage(i)
+    const base = page.getViewport({ scale: 1 })
+    const scale = Math.min(1200 / base.width, 3)
+    const viewport = page.getViewport({ scale })
+    canvas.width = Math.floor(viewport.width)
+    canvas.height = Math.floor(viewport.height)
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    await page.render({ canvasContext: ctx, viewport }).promise
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.6))
+    const image = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()))
+    const target = out.addPage([base.width, base.height])
+    target.drawImage(image, { x: 0, y: 0, width: base.width, height: base.height })
+    page.cleanup()
+    onProgress(i, doc.numPages)
+  }
+  const bytes = await out.save()
+  doc.destroy?.()
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
 }
 
 export async function renderPageToCanvas(doc, pageNumber, canvas, cssWidth) {
@@ -79,9 +113,9 @@ function pickQuote(chunks) {
 }
 
 // Reads a PDF file: page count, title/author, cover image, reading text and a quote.
-export async function analyzePdf(file, onProgress = () => {}) {
+export async function analyzePdf(file, onProgress = () => {}, password) {
   const data = await file.arrayBuffer()
-  const doc = await openPdf(data)
+  const doc = await openPdf(data, password)
   const meta = await doc.getMetadata().catch(() => null)
   const info = meta?.info || {}
   let cover = ''
