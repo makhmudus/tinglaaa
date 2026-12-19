@@ -1,0 +1,124 @@
+.app {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #dfe8d4;
+  color: #1c2418;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+.phone {
+  position: relative;
+  width: min(100%, 430px);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #f4f7f1;
+}
+.screen { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 1; }
+.top { padding: 18px 16px 10px; display: grid; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.logo {
+  width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center;
+  background: #4f6d2c; color: #f7fbe9; font-weight: 700;
+}
+.langs { display: flex; gap: 8px; }
+.langs button, .pager button, .tabs button, .rail button, .login, .feedback button, .sheet button, .book-row, .continue {
+  font: inherit; cursor: pointer;
+}
+.langs button {
+  min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid #c5d4a8; background: transparent;
+}
+.langs button.is-on { background: #e4efc8; }
+.search input, .feedback input, .sheet input {
+  width: 100%; min-height: 42px; border: 0; border-radius: 14px; padding: 0 12px; font: inherit;
+  background: #e7eee0; color: inherit;
+}
+.home-body, .account-body { padding: 8px 16px 18px; overflow: auto; }
+.kicker, .empty, .account-body p, .meta small, .scene-name { color: #5b6754; }
+.kicker { margin: 12px 0 8px; font-size: 13px; }
+.continue, .book-row {
+  width: 100%; display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center;
+  padding: 12px; border: 1px solid #dce5d4; border-radius: 16px; background: #fff; text-align: left; color: inherit;
+}
+.list { display: grid; gap: 8px; }
+.book-row small, .continue small, .meta small { display: block; }
+.cover {
+  width: 42px; height: 58px; border-radius: 4px; display: grid; place-items: end start; padding: 6px;
+  color: #f7f3e4; background: #3f5a28; font-size: 12px;
+}
+.cover-lake { background: #24586a; }
+.cover-dawn { background: #4d3d62; }
+.cover-desert { background: #6d3d22; }
+.cover-meadow { background: #3f5a28; }
+.nature-bg, .scene { position: absolute; inset: 0; }
+.scene { display: none; width: 100%; height: 100%; }
+.scene.is-on { display: block; }
+.reels { color: #f4f7ea; }
+.scene-forest .reels { color: #f4f7ea; }
+.scene-lake .reels { color: #f4fbfe; }
+.scene-dawn .reels { color: #fff6ee; }
+.scene-desert .reels, .scene-meadow .reels { color: #1f2a16; }
+.reels .search input, .reels .feedback input { background: rgba(255,255,255,.18); color: inherit; }
+.scene-desert .reels .search input, .scene-meadow .reels .search input,
+.scene-desert .reels .feedback input, .scene-meadow .reels .feedback input { background: rgba(255,255,255,.7); }
+.progress { display: grid; gap: 6px; font-size: 12px; }
+.progress i { display: block; height: 6px; border-radius: 99px; background: rgba(255,255,255,.25); overflow: hidden; }
+.progress b { display: block; height: 100%; background: currentColor; }
+.feed { flex: 1; display: grid; grid-template-columns: 1fr 72px; min-height: 280px; }
+.quote {
+  margin: 8px 0 8px 12px; padding: 16px; display: flex; flex-direction: column; justify-content: center; gap: 10px;
+  background: rgba(16, 36, 24, .55); border-radius: 22px;
+}
+.scene-desert .quote, .scene-meadow .quote { background: rgba(255,255,255,.62); }
+.quote blockquote { margin: 0; font: 26px/1.25 Palatino, "Iowan Old Style", serif; }
+.pager { display: flex; gap: 8px; }
+.pager button, .rail button span {
+  min-width: 40px; height: 40px; border: 0; border-radius: 12px; padding: 0 12px;
+  background: rgba(255,255,255,.18); color: inherit;
+}
+.quote .pager button, .rail button span {
+  width: 40px; padding: 0; border-radius: 50%;
+}
+.rail { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding-right: 8px; }
+.rail button { border: 0; background: transparent; color: inherit; display: grid; justify-items: center; gap: 4px; font-size: 11px; }
+.rail button.is-on span { background: #d7e7a8; color: #1a2c18; }
+.meta { display: flex; gap: 10px; align-items: center; padding: 4px 16px; }
+.feedback { padding: 8px 16px 10px; }
+.feedback label, .sheet label { display: grid; gap: 6px; font-size: 13px; }
+.row { display: flex; gap: 8px; }
+.feedback button, .sheet .row button, .login {
+  min-height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: #4f6d2c; color: #f7fbe9;
+}
+.notice, .error { margin: 8px 0 0; font-size: 13px; }
+.error { color: #8a2b2b; }
+.account-body { display: grid; justify-items: center; text-align: center; gap: 10px; padding-top: 28px; }
+.account-body h1 { margin: 0; font-size: 24px; }
+.avatar {
+  width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
+  background: #4f6d2c; color: #f7fbe9; font-size: 28px;
+}
+.login { width: min(100%, 320px); }
+.login.gmail { background: #fff; color: #1c2418; border: 1px solid #d5deea; }
+.login.google { background: #1c2418; color: #fff; }
+.login.out { background: #e7eee0; color: #1c2418; }
+.tabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 10px 12px;
+  background: #fff; border-top: 1px solid #dce5d4; position: relative; z-index: 2;
+}
+.app[data-tab="reels"] .tabs { background: rgba(12,18,14,.78); color: #f4f7ea; border-top-color: rgba(255,255,255,.12); }
+.tabs button { min-height: 48px; border: 0; border-radius: 12px; background: transparent; color: inherit; }
+.tabs button.is-on { background: rgba(79,109,44,.16); }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 64px; z-index: 3; min-height: 220px;
+  background: #fff; color: #1c2418; border-radius: 20px 20px 0 0; padding: 14px 16px 18px;
+}
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.sheet-head button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #e7eee0; }
+.sheet-body { display: grid; gap: 10px; }
+.reader p { margin: 0; line-height: 1.5; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (min-width: 720px) {
+  .phone { min-height: 860px; border-radius: 28px; box-shadow: 0 20px 60px rgba(30, 50, 20, .18); }
+  .app { padding: 24px 0; }
+}
