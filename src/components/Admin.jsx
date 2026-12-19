@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { books as builtInBooks } from '../data/books.js'
 import { LANGS } from '../i18n.js'
-import { saveAdminBook } from '../lib/auth.js'
+import { deleteAdminBook, saveAdminBook, saveBookPdf } from '../lib/auth.js'
+import { analyzePdf, deleteLocalPdf, MAX_PDF_BYTES, putLocalPdf } from '../lib/pdf.js'
+import Cover from './Cover.jsx'
+import { Icon } from './Icons.jsx'
 
 const scenes = ['forest', 'lake', 'dawn', 'desert', 'meadow']
 
@@ -35,6 +38,17 @@ const labels = {
     title: 'Nom',
     author: 'Muallif',
     quote: 'Iqtibos',
+    pdfPick: 'PDF kitobni tanlang',
+    pdfHint: 'Nom, muallif, muqova, matn va iqtibos avtomatik olinadi',
+    pdfReading: 'PDF o‘qilmoqda',
+    pdfFail: 'PDF’ni o‘qib bo‘lmadi. Boshqa fayl tanlang.',
+    pdfBig: 'PDF juda katta (eng ko‘pi 10 MB).',
+    pdfScanned: 'Bu PDF skaner qilingan rasm, matni yo‘q. PDF ko‘rinishi ishlaydi, lekin tinglash uchun matn bo‘lmaydi.',
+    pdfPages: 'bet',
+    savedCloud: 'Kitob saqlandi, PDF hamma uchun yuklandi.',
+    savedLocal: 'Kitob saqlandi, lekin PDF faqat shu qurilmada. Firebase qoidalarini yangilang (README).',
+    saving: 'Saqlanmoqda…',
+    manual: 'Yoki qo‘lda yozing',
   },
   ru: {
     admin: 'Админ',
@@ -65,6 +79,17 @@ const labels = {
     title: 'Название',
     author: 'Автор',
     quote: 'Цитата',
+    pdfPick: 'Выберите PDF книги',
+    pdfHint: 'Название, автор, обложка, текст и цитата заполнятся сами',
+    pdfReading: 'Читаю PDF',
+    pdfFail: 'Не удалось прочитать PDF. Выберите другой файл.',
+    pdfBig: 'PDF слишком большой (максимум 10 МБ).',
+    pdfScanned: 'Это PDF-скан без текста. Просмотр PDF работает, но слушать будет нечего.',
+    pdfPages: 'стр.',
+    savedCloud: 'Книга сохранена, PDF загружен для всех.',
+    savedLocal: 'Книга сохранена, но PDF только на этом устройстве. Обновите правила Firebase (README).',
+    saving: 'Сохраняю…',
+    manual: 'Или впишите вручную',
   },
   en: {
     admin: 'Admin',
@@ -95,6 +120,17 @@ const labels = {
     title: 'Title',
     author: 'Author',
     quote: 'Quote',
+    pdfPick: 'Choose a book PDF',
+    pdfHint: 'Title, author, cover, text and quote are filled in automatically',
+    pdfReading: 'Reading PDF',
+    pdfFail: 'Could not read this PDF. Choose another file.',
+    pdfBig: 'This PDF is too large (10 MB max).',
+    pdfScanned: 'This PDF is a scan without text. The PDF view works, but there is nothing to listen to.',
+    pdfPages: 'pages',
+    savedCloud: 'Book saved and the PDF is uploaded for everyone.',
+    savedLocal: 'Book saved, but the PDF is only on this device. Update the Firebase rules (README).',
+    saving: 'Saving…',
+    manual: 'Or type it by hand',
   },
 }
 
@@ -122,6 +158,8 @@ export default function Admin({ lang, library, state, update }) {
   const [form, setForm] = useState(blank)
   const [notice, setNotice] = useState('')
   const [bookQuery, setBookQuery] = useState('')
+  const [pdfInfo, setPdfInfo] = useState(null)
+  const [busy, setBusy] = useState('')
 
   const report = useMemo(() => {
     const commentItems = Object.entries(state.comments || {}).flatMap(([bookId, items]) =>
@@ -157,6 +195,37 @@ export default function Admin({ lang, library, state, update }) {
     setNotice('')
   }
 
+  async function pickPdf(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size > MAX_PDF_BYTES) {
+      setNotice(a.pdfBig)
+      return
+    }
+    setBusy(`${a.pdfReading}…`)
+    setNotice('')
+    try {
+      const info = await analyzePdf(file, (done, all) => setBusy(`${a.pdfReading} ${done}/${all}`))
+      setPdfInfo(info)
+      const author = info.author || '—'
+      setForm((prev) => ({
+        ...prev,
+        title: { uz: info.title, ru: info.title, en: info.title },
+        author: { uz: author, ru: author, en: author },
+        quote: { uz: info.quote, ru: info.quote, en: info.quote },
+        pagesText: info.chunks.join('\n'),
+        source: file.name,
+      }))
+      if (info.scanned) setNotice(a.pdfScanned)
+    } catch {
+      setPdfInfo(null)
+      setNotice(a.pdfFail)
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function submitBook() {
     if (LANGS.some((item) => !form.title[item].trim() || !form.author[item].trim())) {
       setNotice(a.needTitle)
@@ -188,16 +257,31 @@ export default function Admin({ lang, library, state, update }) {
       }[form.scene],
       pages: pages.length ? pages : [form.quote.en || form.title.en],
       custom: true,
+      ...(pdfInfo ? { pdf: { pages: pdfInfo.pageCount, size: pdfInfo.data.byteLength }, coverImg: pdfInfo.cover } : {}),
     }
     const customBooks = [...(state.customBooks || []).filter((item) => item.id !== book.id), book]
     update({ customBooks })
+    const pdfData = pdfInfo?.data
     setForm(blank)
-    setNotice(a.saved)
+    setPdfInfo(null)
+    setBusy(a.saving)
+    if (pdfData) await putLocalPdf(book.id, pdfData).catch(() => {})
+    let bookSaved = false
+    let pdfSaved = false
     try {
-      await saveAdminBook(book)
+      bookSaved = await saveAdminBook(book)
     } catch {
       /* local copy is already saved */
     }
+    if (bookSaved && pdfData) {
+      try {
+        pdfSaved = (await saveBookPdf(book.id, pdfData)) > 0
+      } catch {
+        /* PDF stays on this device */
+      }
+    }
+    setBusy('')
+    setNotice(pdfData ? (pdfSaved ? a.savedCloud : a.savedLocal) : a.saved)
   }
 
   function hideBook(id) {
@@ -209,6 +293,8 @@ export default function Admin({ lang, library, state, update }) {
   }
 
   function removeCustom(id) {
+    deleteLocalPdf(id)
+    deleteAdminBook(id).catch(() => {})
     update({ customBooks: (state.customBooks || []).filter((book) => book.id !== id) })
   }
 
@@ -281,7 +367,7 @@ export default function Admin({ lang, library, state, update }) {
             <div className="list">
               {library.map((book) => (
                 <div key={book.id} className="book-row static">
-                  <span className={`cover cover-${book.scene}`}>{book.cover}</span>
+                  <Cover book={book} />
                   <span>
                     <strong>{book.title[lang]}</strong>
                     <small>
@@ -297,6 +383,24 @@ export default function Admin({ lang, library, state, update }) {
         {section === 'books' && (
           <>
             <h2>{a.add}</h2>
+            <label className="pdf-pick">
+              <input type="file" accept="application/pdf,.pdf" onChange={pickPdf} disabled={Boolean(busy)} />
+              <Icon.Upload size={30} />
+              <strong>{busy || a.pdfPick}</strong>
+              <small>{a.pdfHint}</small>
+            </label>
+            {pdfInfo && (
+              <div className="pdf-preview">
+                {pdfInfo.cover ? <img src={pdfInfo.cover} alt="" /> : <Icon.Pdf size={48} />}
+                <div>
+                  <strong>{pdfInfo.title}</strong>
+                  <p>
+                    {pdfInfo.pageCount} {a.pdfPages} · {(pdfInfo.data.byteLength / 1048576).toFixed(1)} MB
+                  </p>
+                </div>
+              </div>
+            )}
+            <p className="kicker">{a.manual}</p>
             <label>
               {a.scene}
               <select value={form.scene} onChange={(event) => setField('scene', event.target.value)}>
@@ -325,13 +429,13 @@ export default function Admin({ lang, library, state, update }) {
               {a.pages}
               <textarea value={form.pagesText} onChange={(event) => setField('pagesText', event.target.value)} rows={4} />
             </label>
-            <button type="button" className="login" onClick={submitBook}>{a.saveBook}</button>
+            <button type="button" className="login" onClick={submitBook} disabled={Boolean(busy)}>{a.saveBook}</button>
             {notice && <p className="notice">{notice}</p>}
             <input placeholder={a.search} value={bookQuery} onChange={(event) => setBookQuery(event.target.value)} />
             <div className="list">
               {shownBooks.map((book) => (
                 <div key={book.id} className="book-row static">
-                  <span className={`cover cover-${book.scene}`}>{book.cover}</span>
+                  <Cover book={book} />
                   <span>
                     <strong>{book.title[lang]}</strong>
                     <small>{book.author[lang]}</small>

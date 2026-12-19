@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import Admin from './components/Admin.jsx'
+import Cover from './components/Cover.jsx'
+import { Icon } from './components/Icons.jsx'
+import PdfReader from './components/PdfReader.jsx'
 import NatureBg from './components/NatureBg.jsx'
 import { books as builtInBooks } from './data/books.js'
 import { LANGS, t } from './i18n.js'
@@ -42,6 +45,7 @@ export default function App() {
   })
   const [sheet, setSheet] = useState(null)
   const [readerPage, setReaderPage] = useState(0)
+  const [readerView, setReaderView] = useState('pdf')
   const [commentText, setCommentText] = useState('')
   const [feedbackText, setFeedbackText] = useState('')
   const [notice, setNotice] = useState('')
@@ -192,23 +196,33 @@ export default function App() {
     }
   }
 
+  const hasPdf = Boolean(current.pdf)
+
   function openReader() {
+    const count = hasPdf && readerView === 'pdf' ? current.pdf.pages : current.pages.length
     const page = Math.min(
-      current.pages.length - 1,
-      Math.round(((state.progress[current.id] || 0) / 100) * (current.pages.length - 1)),
+      count - 1,
+      Math.round(((state.progress[current.id] || 0) / 100) * (count - 1)),
     )
-    setReaderPage(page)
+    setReaderPage(Math.max(0, page))
     setSheet('read')
   }
 
-  function changePage(dir) {
-    const next = Math.min(current.pages.length - 1, Math.max(0, readerPage + dir))
+  function changePage(dir, total = current.pages.length) {
+    const next = Math.min(total - 1, Math.max(0, readerPage + dir))
     setReaderPage(next)
-    const pct = Math.round(((next + 1) / current.pages.length) * 100)
+    const pct = Math.round(((next + 1) / total) * 100)
     update({
       progress: { ...state.progress, [current.id]: pct },
       lastBookId: current.id,
     })
+  }
+
+  function switchView(view) {
+    const oldTotal = readerView === 'pdf' && hasPdf ? current.pdf.pages : current.pages.length
+    const newTotal = view === 'pdf' && hasPdf ? current.pdf.pages : current.pages.length
+    setReaderView(view)
+    setReaderPage(Math.round((readerPage / Math.max(1, oldTotal - 1)) * (newTotal - 1)) || 0)
   }
 
   async function login(provider) {
@@ -264,7 +278,7 @@ export default function App() {
             <div className="home-body">
               <p className="kicker">{c.continue}</p>
               <button type="button" className="continue" onClick={() => openBook(lastBook)}>
-                <span className={`cover cover-${lastBook.scene}`}>{lastBook.cover}</span>
+                <Cover book={lastBook} />
                 <span>
                   <strong>{lastBook.title[lang]}</strong>
                   <small>
@@ -277,7 +291,7 @@ export default function App() {
                 {visible.length === 0 && <p className="empty">{c.emptySearch}</p>}
                 {visible.map((book) => (
                   <button key={book.id} type="button" className="book-row" onClick={() => openBook(book)}>
-                    <span className={`cover cover-${book.scene}`}>{book.cover}</span>
+                    <Cover book={book} />
                     <span>
                       <strong>{book.title[lang]}</strong>
                       <small>{book.author[lang]}</small>
@@ -291,7 +305,7 @@ export default function App() {
                 {savedBooks.length === 0 && <p className="empty">{c.emptySaved}</p>}
                 {savedBooks.map((book) => (
                   <button key={book.id} type="button" className="book-row" onClick={() => openBook(book)}>
-                    <span className={`cover cover-${book.scene}`}>{book.cover}</span>
+                    <Cover book={book} />
                     <span>
                       <strong>{book.title[lang]}</strong>
                       <small>{book.author[lang]}</small>
@@ -335,38 +349,52 @@ export default function App() {
                 <p className="scene-name">{visible.length ? current.sceneName[lang] : ''}</p>
                 <div className="pager">
                   <button type="button" onClick={() => step(-1)} aria-label={c.prevPage}>
-                    ↑
+                    <Icon.Up size={22} />
                   </button>
                   <button type="button" onClick={() => step(1)} aria-label={c.nextPage}>
-                    ↓
+                    <Icon.Down size={22} />
                   </button>
                 </div>
               </article>
               <aside className="rail">
                 <button type="button" onClick={() => setSheet('comments')}>
-                  <span>💬</span>
+                  <span>
+                    <Icon.Comment size={24} />
+                  </span>
                   {c.comment}
                 </button>
-                <button type="button" className={state.saved[current.id] ? 'is-on' : ''} onClick={toggleSave}>
-                  <span>♥</span>
+                <button type="button" className={state.saved[current.id] ? 'is-on is-heart' : ''} onClick={toggleSave}>
+                  <span>
+                    <Icon.Heart size={24} filled={Boolean(state.saved[current.id])} />
+                  </span>
                   {c.save}
                 </button>
-                <button type="button" onClick={() => setSheet('more')}>
-                  <span>＋</span>
-                  {c.more}
+                <button type="button" onClick={shareQuote}>
+                  <span>
+                    <Icon.Share size={24} />
+                  </span>
+                  {c.share}
                 </button>
                 <button type="button" onClick={openReader}>
-                  <span>▤</span>
+                  <span>
+                    <Icon.Book size={24} />
+                  </span>
                   {c.read}
                 </button>
                 <button type="button" className={listening ? 'is-on' : ''} onClick={toggleListen}>
-                  <span>{listening ? '❚❚' : '▶'}</span>
+                  <span>{listening ? <Icon.Pause size={24} /> : <Icon.Headphones size={24} />}</span>
                   {listening ? c.pause : c.listen}
+                </button>
+                <button type="button" onClick={() => setSheet('more')}>
+                  <span>
+                    <Icon.More size={24} />
+                  </span>
+                  {c.more}
                 </button>
               </aside>
             </div>
             <footer className="meta">
-              <span className={`cover cover-${current.scene}`}>{current.cover}</span>
+              <Cover book={current} />
               <span>
                 <strong>{current.title[lang]}</strong>
                 <small>{current.author[lang]}</small>
@@ -455,7 +483,7 @@ export default function App() {
                 {sheet === 'read' && c.readTitle}
               </strong>
               <button type="button" onClick={() => setSheet(null)} aria-label={c.close}>
-                ×
+                <Icon.Close size={18} />
               </button>
             </div>
             {sheet === 'comments' && (
@@ -482,10 +510,10 @@ export default function App() {
             {sheet === 'more' && (
               <div className="sheet-body">
                 <button type="button" className="login" onClick={shareQuote}>
-                  {c.share}
+                  <Icon.Share size={18} /> {c.share}
                 </button>
                 <button type="button" className="login" onClick={copyPage}>
-                  {c.copyPage}
+                  <Icon.Copy size={18} /> {c.copyPage}
                 </button>
                 <p>
                   {c.source}: {current.source}
@@ -495,18 +523,39 @@ export default function App() {
             )}
             {sheet === 'read' && (
               <div className="sheet-body reader">
-                <p className="kicker">
-                  {current.title[lang]} · {readerPage + 1}/{current.pages.length}
-                </p>
-                <p>{current.pages[readerPage]}</p>
-                <div className="pager">
-                  <button type="button" onClick={() => changePage(-1)}>
-                    {c.prevPage}
-                  </button>
-                  <button type="button" onClick={() => changePage(1)}>
-                    {c.nextPage}
-                  </button>
-                </div>
+                {hasPdf && (
+                  <div className="seg" role="tablist">
+                    <button type="button" className={readerView === 'pdf' ? 'is-on' : ''} onClick={() => switchView('pdf')}>
+                      <Icon.Pdf size={16} /> {c.pdfView}
+                    </button>
+                    <button type="button" className={readerView === 'text' ? 'is-on' : ''} onClick={() => switchView('text')}>
+                      <Icon.Text size={16} /> {c.textView}
+                    </button>
+                  </div>
+                )}
+                {hasPdf && readerView === 'pdf' ? (
+                  <PdfReader
+                    book={current}
+                    page={readerPage}
+                    onPage={(next, total) => changePage(next - readerPage, total)}
+                    labels={c}
+                  />
+                ) : (
+                  <>
+                    <p className="kicker">
+                      {current.title[lang]} · {readerPage + 1}/{current.pages.length}
+                    </p>
+                    <p>{current.pages[readerPage]}</p>
+                    <div className="pager">
+                      <button type="button" onClick={() => changePage(-1)} aria-label={c.prevPage}>
+                        <Icon.Left size={20} />
+                      </button>
+                      <button type="button" onClick={() => changePage(1)} aria-label={c.nextPage}>
+                        <Icon.Right size={20} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -514,17 +563,21 @@ export default function App() {
 
         <nav className={`tabs ${showAdmin ? 'tabs-4' : 'tabs-3'}`}>
           <button type="button" className={tab === 'home' ? 'is-on' : ''} onClick={() => setTab('home')}>
-            ⌂ {c.home}
+            <Icon.Home size={22} />
+            <span>{c.home}</span>
           </button>
           <button type="button" className={tab === 'reels' ? 'is-on' : ''} onClick={() => setTab('reels')}>
-            ▶ {c.reels}
+            <Icon.Reels size={22} />
+            <span>{c.reels}</span>
           </button>
           <button type="button" className={tab === 'account' ? 'is-on' : ''} onClick={() => setTab('account')}>
-            ☺ {c.account}
+            <Icon.User size={22} />
+            <span>{c.account}</span>
           </button>
           {showAdmin && (
             <button type="button" className={tab === 'admin' ? 'is-on' : ''} onClick={() => setTab('admin')}>
-              ✎ {c.admin}
+              <Icon.Admin size={22} />
+              <span>{c.admin}</span>
             </button>
           )}
         </nav>

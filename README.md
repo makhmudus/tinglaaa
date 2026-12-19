@@ -33,7 +33,7 @@ VITE_ADMIN_EMAILS=you@gmail.com
 
 The Admin tab can add books in three languages, hide and restore books, moderate comments and feedback, and download a JSON report. Until Firebase keys are set, Admin is available on this device. After keys are set, only a signed-in email from `VITE_ADMIN_EMAILS` can open it.
 
-In Firebase Console, enable Authentication → Google, create a Firestore database, and allow the admin to write books. A simple starting rule:
+In Firebase Console, enable Authentication → Google and create a Firestore database. Then open Firestore → Rules and paste this (only the admin email can add books or PDFs; everyone can read them):
 
 ```
 rules_version = '2';
@@ -44,10 +44,26 @@ service cloud.firestore {
     }
     match /books/{bookId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if request.auth != null && request.auth.token.email == 'mahmudkilbot@gmail.com';
+      match /pdf/{chunk} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.token.email == 'mahmudkilbot@gmail.com';
+      }
     }
   }
 }
+```
+
+## PDF books
+
+In Admin → Books, choose a PDF. The title, author, cover, reading text and a quote are filled in automatically. The reader then shows the real PDF pages (with a PDF / Text switch). PDFs up to 10 MB are stored in Firestore as small binary chunks (`books/{id}/pdf/*`), so no paid Storage plan is needed. If the rules above are not set, the PDF stays only on the device that uploaded it.
+
+## Publish
+
+The site is served from the `gh-pages` branch. Build with the Firebase values in `.env` and the Pages base path, then push `dist` to `gh-pages`:
+
+```bash
+npx vite build --base=/tinglaaa/
 ```
 
 ## Build

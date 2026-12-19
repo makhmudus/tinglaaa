@@ -5,7 +5,17 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth'
-import { collection, doc, getDocs, getFirestore, setDoc } from 'firebase/firestore'
+import {
+  Bytes,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  getFirestore,
+  orderBy,
+  query,
+  setDoc,
+} from 'firebase/firestore'
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -98,4 +108,50 @@ export async function loadCloudBooks() {
   if (!app) return []
   const snapshot = await getDocs(collection(getFirestore(app), 'books'))
   return snapshot.docs.map((item) => ({ id: item.id, ...item.data(), custom: true }))
+}
+
+// ---- PDF files live in Firestore as binary chunks: books/{id}/pdf/{n} (no paid Storage needed). ----
+const PDF_CHUNK = 900 * 1024
+
+export async function saveBookPdf(bookId, data) {
+  const app = firebaseApp()
+  if (!app) return 0
+  const db = getFirestore(app)
+  const bytes = new Uint8Array(data)
+  const count = Math.ceil(bytes.length / PDF_CHUNK)
+  for (let n = 0; n < count; n += 1) {
+    const part = bytes.slice(n * PDF_CHUNK, (n + 1) * PDF_CHUNK)
+    await setDoc(doc(db, 'books', bookId, 'pdf', String(n).padStart(4, '0')), {
+      n,
+      data: Bytes.fromUint8Array(part),
+    })
+  }
+  return count
+}
+
+export async function loadBookPdf(bookId) {
+  const app = firebaseApp()
+  if (!app) return null
+  const db = getFirestore(app)
+  const snap = await getDocs(query(collection(db, 'books', bookId, 'pdf'), orderBy('n')))
+  if (snap.empty) return null
+  const parts = snap.docs.map((item) => item.data().data.toUint8Array())
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
+  const all = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    all.set(part, offset)
+    offset += part.length
+  }
+  return all.buffer
+}
+
+export async function deleteAdminBook(bookId) {
+  const app = firebaseApp()
+  if (!app) return false
+  const db = getFirestore(app)
+  const chunks = await getDocs(collection(db, 'books', bookId, 'pdf')).catch(() => null)
+  if (chunks) await Promise.all(chunks.docs.map((item) => deleteDoc(item.ref)))
+  await deleteDoc(doc(db, 'books', bookId))
+  return true
 }
