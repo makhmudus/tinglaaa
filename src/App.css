@@ -102,10 +102,23 @@
 .login.gmail { background: #fff; color: #1c2418; border: 1px solid #d5deea; }
 .login.google { background: #1c2418; color: #fff; }
 .login.out { background: #e7eee0; color: #1c2418; }
+.admin-body { padding: 8px 16px 18px; overflow: auto; display: grid; gap: 12px; }
+.admin-body h2 { margin: 0; font-size: 18px; }
+.admin-body select, .admin-body textarea, .admin-body input {
+  width: 100%; min-height: 40px; border: 1px solid #dce5d4; border-radius: 12px; padding: 8px 12px; font: inherit; background: #fff;
+}
+.admin-body label { display: grid; gap: 6px; font-size: 13px; }
+.lang-fields { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid #dce5d4; }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.stats p { margin: 0; padding: 12px; border-radius: 14px; background: #fff; border: 1px solid #dce5d4; display: grid; }
+.stats strong { font-size: 22px; }
+.book-row.static { cursor: default; }
+.book-row.static button { min-height: 36px; border: 0; border-radius: 10px; background: #e7eee0; }
 .tabs {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px 10px 12px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 10px 12px;
   background: #fff; border-top: 1px solid #dce5d4; position: relative; z-index: 2;
 }
+.tabs.tabs-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .app[data-tab="reels"] .tabs { background: rgba(12,18,14,.78); color: #f4f7ea; border-top-color: rgba(255,255,255,.12); }
 .tabs button { min-height: 48px; border: 0; border-radius: 12px; background: transparent; color: inherit; }
 .tabs button.is-on { background: rgba(79,109,44,.16); }

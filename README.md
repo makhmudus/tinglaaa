@@ -17,16 +17,38 @@ npm install
 npm run dev
 ```
 
-## Account
+## Account and admin
 
-Gmail and Google sign-in use Google Identity and CloudBase. Copy `.env.example` to `.env` and add:
+Gmail and Google sign-in use Firebase. Copy `.env.example` to `.env` and add the web app config from Firebase, plus the admin email:
 
 ```bash
-VITE_CLOUDBASE_ENV_ID=your-cloudbase-env
-VITE_GOOGLE_CLIENT_ID=your-google-client-id
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_ADMIN_EMAILS=you@gmail.com
 ```
 
-Without those keys the rest of the app still works, and Account explains that the keys are needed.
+The Admin tab can add books in three languages, hide and restore books, moderate comments and feedback, and download a JSON report. Until Firebase keys are set, Admin is available on this device. After keys are set, only a signed-in email from `VITE_ADMIN_EMAILS` can open it.
+
+In Firebase Console, enable Authentication → Google, create a Firestore database, and allow the admin to write books. A simple starting rule:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /books/{bookId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+  }
+}
+```
 
 ## Build
 

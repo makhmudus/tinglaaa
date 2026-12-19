@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import Admin from './components/Admin.jsx'
 import NatureBg from './components/NatureBg.jsx'
-import { books } from './data/books.js'
+import { books as builtInBooks } from './data/books.js'
 import { LANGS, t } from './i18n.js'
-import { authConfig, signInWithGoogle, signOutUser } from './lib/auth.js'
+import { authConfig, firebaseReady, isAdminEmail, loadCloudBooks, signInWithGoogle, signOutUser } from './lib/auth.js'
 import { loadState, saveState } from './lib/store.js'
 import './App.css'
 
@@ -25,8 +26,18 @@ export default function App() {
   const [state, setState] = useState(loadState)
   const [tab, setTab] = useState('home')
   const [query, setQuery] = useState('')
+  const library = useMemo(() => {
+    const hidden = new Set(state.hiddenBookIds || [])
+    return [...builtInBooks, ...(state.customBooks || [])].filter((book) => !hidden.has(book.id))
+  }, [state.hiddenBookIds, state.customBooks])
+  const showAdmin = firebaseReady()
+    ? Boolean(state.user && (state.user.admin || isAdminEmail(state.user.email)))
+    : true
   const [reelIndex, setReelIndex] = useState(() => {
-    const start = books.findIndex((book) => book.id === loadState().lastBookId)
+    const saved = loadState()
+    const hidden = new Set(saved.hiddenBookIds || [])
+    const all = [...builtInBooks, ...(saved.customBooks || [])].filter((book) => !hidden.has(book.id))
+    const start = all.findIndex((book) => book.id === saved.lastBookId)
     return start >= 0 ? start : 0
   })
   const [sheet, setSheet] = useState(null)
@@ -48,22 +59,41 @@ export default function App() {
     document.documentElement.lang = lang
   }, [lang])
 
+  useEffect(() => {
+    if (tab === 'admin' && !showAdmin) setTab('account')
+  }, [tab, showAdmin])
+
+  useEffect(() => {
+    if (!firebaseReady()) return
+    loadCloudBooks()
+      .then((books) => {
+        if (!books.length) return
+        setState((prev) => {
+          const known = new Set((prev.customBooks || []).map((book) => book.id))
+          const extra = books.filter((book) => book.id && !known.has(book.id))
+          if (!extra.length) return prev
+          return { ...prev, customBooks: [...(prev.customBooks || []), ...extra] }
+        })
+      })
+      .catch(() => {})
+  }, [])
+
   const visible = useMemo(
-    () => books.filter((book) => matches(book, lang, query.trim().toLowerCase())),
-    [lang, query],
+    () => library.filter((book) => matches(book, lang, query.trim().toLowerCase())),
+    [library, lang, query],
   )
 
-  const current = books[reelIndex] || books[0]
+  const current = library[reelIndex] || library[0] || builtInBooks[0]
   const progress = state.progress[current.id] ?? 0
-  const savedBooks = books.filter((book) => state.saved[book.id])
-  const lastBook = books.find((book) => book.id === state.lastBookId) || books[0]
+  const savedBooks = library.filter((book) => state.saved[book.id])
+  const lastBook = library.find((book) => book.id === state.lastBookId) || library[0] || builtInBooks[0]
 
   function update(patch) {
     setState((prev) => ({ ...prev, ...patch }))
   }
 
   function openBook(book, nextTab = 'reels') {
-    const index = books.findIndex((item) => item.id === book.id)
+    const index = library.findIndex((item) => item.id === book.id)
     setReelIndex(index)
     update({ lastBookId: book.id })
     setTab(nextTab)
@@ -76,7 +106,7 @@ export default function App() {
     const ids = visible.map((book) => book.id)
     const pos = Math.max(0, ids.indexOf(current.id))
     const nextId = ids[(pos + dir + ids.length) % ids.length]
-    const nextIndex = books.findIndex((book) => book.id === nextId)
+    const nextIndex = library.findIndex((book) => book.id === nextId)
     setReelIndex(nextIndex)
     update({ lastBookId: nextId })
     setListening(false)
@@ -185,7 +215,7 @@ export default function App() {
     setLoginError('')
     try {
       const user = await signInWithGoogle(provider)
-      update({ user })
+      update({ user: { ...user, admin: isAdminEmail(user.email) } })
     } catch (error) {
       if (error.code === 'missing-google-key') setLoginError(c.cloudNeed)
       else setLoginError(c.loginFail)
@@ -412,6 +442,10 @@ export default function App() {
           </section>
         )}
 
+        {tab === 'admin' && showAdmin && (
+          <Admin lang={lang} library={library} state={state} update={update} />
+        )}
+
         {sheet && (
           <div className="sheet">
             <div className="sheet-head">
@@ -478,7 +512,7 @@ export default function App() {
           </div>
         )}
 
-        <nav className="tabs">
+        <nav className={`tabs ${showAdmin ? 'tabs-4' : 'tabs-3'}`}>
           <button type="button" className={tab === 'home' ? 'is-on' : ''} onClick={() => setTab('home')}>
             ⌂ {c.home}
           </button>
@@ -488,6 +522,11 @@ export default function App() {
           <button type="button" className={tab === 'account' ? 'is-on' : ''} onClick={() => setTab('account')}>
             ☺ {c.account}
           </button>
+          {showAdmin && (
+            <button type="button" className={tab === 'admin' ? 'is-on' : ''} onClick={() => setTab('admin')}>
+              ✎ {c.admin}
+            </button>
+          )}
         </nav>
       </div>
     </div>

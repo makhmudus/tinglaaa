@@ -8,6 +8,8 @@ const empty = {
   progress: {},
   lastBookId: 'walden',
   user: null,
+  customBooks: [],
+  hiddenBookIds: [],
 }
 
 export function loadState() {

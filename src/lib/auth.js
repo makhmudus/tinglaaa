@@ -1,101 +1,101 @@
-const envId = import.meta.env.VITE_CLOUDBASE_ENV_ID
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+import { getApp, getApps, initializeApp } from 'firebase/app'
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth'
+import { collection, doc, getDocs, getFirestore, setDoc } from 'firebase/firestore'
+
+const config = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+}
+
+const adminEmails = String(import.meta.env.VITE_ADMIN_EMAILS || '')
+  .split(',')
+  .map((item) => item.trim().toLowerCase())
+  .filter(Boolean)
+
+export function firebaseReady() {
+  return Boolean(config.apiKey && config.authDomain && config.projectId && config.appId)
+}
 
 export function authConfig() {
   return {
-    cloudReady: Boolean(envId),
-    googleReady: Boolean(googleClientId),
+    cloudReady: firebaseReady(),
+    googleReady: firebaseReady(),
   }
 }
 
-async function loadGoogleScript() {
-  if (window.google?.accounts?.id) return
-  await new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.async = true
-    script.onload = resolve
-    script.onerror = reject
-    document.head.appendChild(script)
-  })
+export function isAdminEmail(email) {
+  if (!firebaseReady()) return true
+  if (!adminEmails.length) return false
+  return adminEmails.includes(String(email || '').toLowerCase())
 }
 
-function decodeJwt(token) {
-  const payload = token.split('.')[1]
-  const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-  return JSON.parse(json)
-}
-
-async function cloudApp() {
-  if (!envId) return null
-  const cloudbase = (await import('@cloudbase/js-sdk')).default
-  const app = cloudbase.init({ env: envId })
-  const auth = app.auth({ persistence: 'local' })
-  const state = await auth.getLoginState()
-  if (!state) await auth.anonymousAuthProvider().signIn()
-  return { app, auth }
+function firebaseApp() {
+  if (!firebaseReady()) return null
+  return getApps().length ? getApp() : initializeApp(config)
 }
 
 export async function signInWithGoogle(provider) {
-  if (!googleClientId) {
-    const error = new Error('missing-google-key')
+  const app = firebaseApp()
+  if (!app) {
+    const error = new Error('missing-firebase-key')
     error.code = 'missing-google-key'
     throw error
   }
-
-  await loadGoogleScript()
-  const credential = await new Promise((resolve, reject) => {
-    window.google.accounts.id.initialize({
-      client_id: googleClientId,
-      callback: (response) => {
-        if (response?.credential) resolve(response.credential)
-        else reject(new Error('no-credential'))
-      },
-    })
-    window.google.accounts.id.prompt((notice) => {
-      if (notice.isNotDisplayed() || notice.isSkippedMoment()) {
-        reject(new Error('prompt-skipped'))
-      }
-    })
-  })
-
-  const profile = decodeJwt(credential)
+  const auth = getAuth(app)
+  const result = await signInWithPopup(auth, new GoogleAuthProvider())
+  const profile = result.user
   const user = {
-    name: profile.name || profile.email,
-    email: profile.email,
-    picture: profile.picture || '',
+    name: profile.displayName || profile.email || 'Reader',
+    email: profile.email || '',
+    picture: profile.photoURL || '',
     provider,
-    cloud: false,
+    cloud: true,
+    admin: isAdminEmail(profile.email),
   }
-
   try {
-    const cloud = await cloudApp()
-    if (cloud) {
-      await cloud.app.database().collection('users').add({
+    const db = getFirestore(app)
+    await setDoc(
+      doc(db, 'users', profile.uid),
+      {
         email: user.email,
         name: user.name,
         provider,
-        createdAt: new Date().toISOString(),
-      })
-      user.cloud = true
-    }
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true },
+    )
   } catch {
     user.cloud = false
   }
-
   return user
 }
 
 export async function signOutUser() {
-  try {
-    if (window.google?.accounts?.id) window.google.accounts.id.disableAutoSelect()
-  } catch {
-    /* ignore */
-  }
-  try {
-    const cloud = await cloudApp()
-    if (cloud) await cloud.auth.signOut()
-  } catch {
-    /* ignore */
-  }
+  const app = firebaseApp()
+  if (!app) return
+  await signOut(getAuth(app))
+}
+
+export async function saveAdminBook(book) {
+  const app = firebaseApp()
+  if (!app) return false
+  const db = getFirestore(app)
+  await setDoc(doc(db, 'books', book.id), book, { merge: true })
+  return true
+}
+
+export async function loadCloudBooks() {
+  const app = firebaseApp()
+  if (!app) return []
+  const snapshot = await getDocs(collection(getFirestore(app), 'books'))
+  return snapshot.docs.map((item) => ({ id: item.id, ...item.data(), custom: true }))
 }
